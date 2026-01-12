@@ -2,13 +2,36 @@ import requests
 import json
 from datetime import datetime
 import time
+import argparse
+import os
 
 # Configuration
 OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
-MODEL = "mistral"
-PROMPTS_FILE = "prompts.txt"
-OUTPUT_FILE = "benchmark_results.json"
-NUM_RUNS = 5
+NUM_RUNS = 3
+
+def parse_arguments():
+    """Parse command-line arguments"""
+    parser = argparse.ArgumentParser(
+        description="Run LLM benchmark tests with specified model and prompts"
+    )
+    parser.add_argument(
+        "--model",
+        required=True,
+        help="Name of the Ollama model to use (e.g., mistral, llama2)"
+    )
+    parser.add_argument(
+        "--prompts",
+        required=True,
+        help="Path to prompts file (e.g., prompts.txt)"
+    )
+    return parser.parse_args()
+
+def generate_output_filename(model, prompts_file):
+    """Generate output filename based on model and prompts file"""
+    # Remove .txt extension if present
+    prompts_name = os.path.splitext(os.path.basename(prompts_file))[0]
+    filename = f"benchmark_results_{model}_{prompts_name}.json"
+    return filename
 
 def read_prompts(filename):
     """Read prompts from text file (one per line)"""
@@ -16,10 +39,10 @@ def read_prompts(filename):
         prompts = [line.strip() for line in f if line.strip()]
     return prompts
 
-def query_ollama(prompt):
+def query_ollama(prompt, model):
     """Send a prompt to Ollama and get response"""
     payload = {
-        "model": MODEL,
+        "model": model,
         "prompt": prompt,
         "stream": False
     }
@@ -33,14 +56,17 @@ def query_ollama(prompt):
         print(f"Error querying Ollama: {e}")
         return None
 
-def run_benchmark():
+def run_benchmark(model, prompts_file, output_file):
     """Run prompts NUM_RUNS times and save results"""
-    prompts = read_prompts(PROMPTS_FILE)
+    prompts = read_prompts(prompts_file)
     
     if not prompts:
-        print(f"No prompts found in {PROMPTS_FILE}")
+        print(f"No prompts found in {prompts_file}")
         return
     
+    print(f"Model: {model}")
+    print(f"Prompts file: {prompts_file}")
+    print(f"Output file: {output_file}")
     print(f"Loaded {len(prompts)} prompts")
     print(f"Running {NUM_RUNS} iterations...")
     print(f"Total requests: {len(prompts) * NUM_RUNS}\n")
@@ -53,7 +79,7 @@ def run_benchmark():
         print(f"Run {run_num}/{NUM_RUNS}", end="\r")
         
         for prompt_idx, prompt in enumerate(prompts):
-            response = query_ollama(prompt)
+            response = query_ollama(prompt, model)
             request_count += 1
             
             if response is not None:
@@ -70,7 +96,7 @@ def run_benchmark():
                 break
     
     # Save results to JSON
-    with open(OUTPUT_FILE, 'w') as f:
+    with open(output_file, 'w') as f:
         json.dump(results, f, indent=2)
     
     end_time = datetime.now()
@@ -80,7 +106,9 @@ def run_benchmark():
     print(f"Total requests: {request_count}")
     print(f"Total time: {elapsed}")
     print(f"Time per request: {elapsed.total_seconds() / request_count:.2f}s")
-    print(f"Results saved to {OUTPUT_FILE}")
+    print(f"Results saved to {output_file}")
 
 if __name__ == "__main__":
-    run_benchmark()
+    args = parse_arguments()
+    output_file = generate_output_filename(args.model, args.prompts)
+    run_benchmark(args.model, args.prompts, output_file)
